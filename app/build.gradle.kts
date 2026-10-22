@@ -109,6 +109,11 @@ fun truthy(value: String?): Boolean {
         value.equals("yes", ignoreCase = true)
 }
 
+val updateFeedUrl = localProperties.getProperty("NUVIO_UPDATE_FEED_URL", "").trim().trimEnd('/')
+// Ray's builds (nuvio-update passes -PrayBuild=<commit count>) get their own, always increasing version: the official
+// one plus ".ray.<n>", so a rebuild with only Ray's changes is still an update.
+val rayBuild = providers.gradleProperty("rayBuild").orNull?.toIntOrNull()
+
 val buildingAppBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
 val useDebugReleaseSigning = env("CI_USE_DEBUG_SIGNING").equals("true", ignoreCase = true)
 val useLocalFfmpegDecoder = truthy(
@@ -177,6 +182,7 @@ android {
         buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
 
         // In-app updater (GitHub Releases)
+        buildConfigField("String", "UPDATE_FEED_URL", buildConfigString(updateFeedUrl))
         buildConfigField("String", "GITHUB_OWNER", "\"NuvioMedia\"")
         buildConfigField("String", "GITHUB_REPO", "\"NuvioTV\"")
     }
@@ -185,11 +191,12 @@ android {
     productFlavors {
         create("full") {
             dimension = "distribution"
-            // Ray's build: its own app id, so it installs beside the official app and its updater can't replace it.
-            // Updates come from Ray's Mac instead (nuvio-update).
+            // Ray's build: its own app id, so it installs beside the official app and official updates can't replace
+            // it. Its updater reads only Ray's own feed (NUVIO_UPDATE_FEED_URL, published by nuvio-update), and is off
+            // without one.
             applicationId = "com.nuvio.tv.ray"
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", updateFeedUrl.isNotBlank().toString())
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")
@@ -606,4 +613,12 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+// Ray's version numbers (see rayBuild), down here so official version bumps never clash with them.
+if (rayBuild != null) {
+    android.defaultConfig.versionCode = 2_000_000 + rayBuild
+    android.defaultConfig.versionName = android.defaultConfig.versionName.orEmpty().let { name ->
+        name + (if ("-" in name) ".ray.$rayBuild" else "-ray.$rayBuild")
+    }
 }

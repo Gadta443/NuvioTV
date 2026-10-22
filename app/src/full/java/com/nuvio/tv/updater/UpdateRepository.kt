@@ -19,7 +19,13 @@ class UpdateRepository @Inject constructor(
             val owner = BuildConfig.GITHUB_OWNER
             val repo = BuildConfig.GITHUB_REPO
 
-            val releases = when (channel) {
+            val feed = BuildConfig.UPDATE_FEED_URL
+            val releases = if (feed.isNotBlank()) {
+                // Ray's build: only their own feed, where every build counts (whatever the channel).
+                val response = gitHubReleaseApi.getReleasesAt("$feed/releases.json")
+                if (!response.isSuccessful) error("Update feed error: ${response.code()}")
+                response.body() ?: error("Empty update feed response")
+            } else when (channel) {
                 UpdateChannel.STABLE -> {
                     val response = gitHubReleaseApi.getLatestRelease(owner = owner, repo = repo)
                     if (!response.isSuccessful) {
@@ -36,7 +42,7 @@ class UpdateRepository @Inject constructor(
                 }
             }
             val releaseWithAsset = ReleaseSelector
-                .eligibleReleases(releases, channel)
+                .eligibleReleases(releases, if (feed.isNotBlank()) UpdateChannel.BETA else channel)
                 .firstNotNullOfOrNull { release ->
                     AbiSelector.chooseBestApkAsset(release.assets)?.let { asset ->
                         release to asset

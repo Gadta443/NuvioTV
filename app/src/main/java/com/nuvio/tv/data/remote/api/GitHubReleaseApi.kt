@@ -6,6 +6,7 @@ import retrofit2.Response
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Url
 
 interface GitHubReleaseApi {
 
@@ -14,6 +15,10 @@ interface GitHubReleaseApi {
         @Path("owner") owner: String,
         @Path("repo") repo: String
     ): Response<GitHubReleaseDto>
+
+    /** A releases list in GitHub's format somewhere else: Ray's own update feed. */
+    @GET
+    suspend fun getReleasesAt(@Url url: String): Response<List<GitHubReleaseDto>>
 
     @GET("repos/{owner}/{repo}/releases")
     suspend fun getReleases(
