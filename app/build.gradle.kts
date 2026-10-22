@@ -185,8 +185,11 @@ android {
     productFlavors {
         create("full") {
             dimension = "distribution"
+            // Ray's build: its own app id, so it installs beside the official app and its updater can't replace it.
+            // Updates come from Ray's Mac instead (nuvio-update).
+            applicationId = "com.nuvio.tv.ray"
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")

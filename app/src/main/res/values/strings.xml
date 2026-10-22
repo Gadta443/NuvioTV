@@ -2435,6 +2435,8 @@
 
     <!-- SidebarNavigation / MainActivity -->
     <string name="nav_home">Home</string>
+    <string name="nav_tv_shows">TV Shows</string>
+    <string name="nav_anime">Anime</string>
     <string name="nav_discover">Discover</string>
     <string name="nav_search">Search</string>
     <string name="nav_library">Library</string>

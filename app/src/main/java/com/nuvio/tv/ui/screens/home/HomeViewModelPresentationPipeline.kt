@@ -206,7 +206,8 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                     prefs.posterLabelsEnabled
                 }
                 val previousState = _uiState.value
-                val heroKeysChanged = currentHeroCatalogKeys != prefs.heroCatalogKeys
+                val heroCatalogKeys = prefs.heroCatalogKeys.withBannerCatalog()
+                val heroKeysChanged = currentHeroCatalogKeys != heroCatalogKeys
                 val shouldRefreshCatalogPresentation =
                     heroKeysChanged ||
                         previousState.heroSectionEnabled != prefs.heroSectionEnabled ||
@@ -214,7 +215,7 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                         previousState.hideUnreleasedContent != prefs.hideUnreleasedContent ||
                         previousState.posterCardWidthDp != prefs.posterCardWidthDp ||
                         previousState.homeImdbRatingsVisibility != prefs.homeImdbRatingsVisibility
-                currentHeroCatalogKeys = prefs.heroCatalogKeys
+                currentHeroCatalogKeys = heroCatalogKeys
                 // Reset focus state when layout changes so the outgoing
                 // layout's onDispose doesn't poison the incoming layout
                 // (e.g., Modern dispose saves hasSavedFocus=true right

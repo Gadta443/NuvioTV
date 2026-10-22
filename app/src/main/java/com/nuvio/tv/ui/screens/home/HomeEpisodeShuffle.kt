@@ -43,7 +43,8 @@ internal fun HomeViewModel.createShuffleHomeState(): StateFlow<HomeUiState> {
                     season = video.season, episode = video.episode, overview = video.overview, available = video.available)
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
+    }.combine(homeTab) { state, tab -> state.forTab(tab) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 }
 
 private fun HomeViewModel.finishedShuffleSeeds() = combine(

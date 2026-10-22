@@ -5,6 +5,9 @@ import com.nuvio.tv.ui.components.PlaybackAvailabilityProvider
 import com.nuvio.tv.ui.components.LocalPlaybackAvailability
 import com.nuvio.tv.ui.components.canStream
 import android.widget.Toast
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.R
 
@@ -33,6 +36,8 @@ import com.nuvio.tv.ui.screens.ExperienceModeSelectionScreen
 import com.nuvio.tv.ui.screens.LayoutSelectionScreen
 import com.nuvio.tv.ui.screens.detail.MetaDetailsScreen
 import com.nuvio.tv.ui.screens.home.HomeScreen
+import com.nuvio.tv.ui.screens.home.HomeTab
+import com.nuvio.tv.ui.screens.home.HomeViewModel
 import com.nuvio.tv.ui.screens.addon.AddonManagerScreen
 import com.nuvio.tv.ui.screens.addon.CatalogOrderScreen
 import com.nuvio.tv.ui.screens.library.LibraryScreen
@@ -192,7 +197,13 @@ private fun PlaybackNavHost(
             )
         }
 
-        composable(Screen.Home.route) {
+        for ((tabRoute, tab) in HomeTabRoutes) composable(tabRoute) { backStackEntry ->
+            // One Home for all tabs, so their rows load once: the tabs share Home's view model and reshape it.
+            val homeBackStackEntry = remember(backStackEntry) {
+                runCatching { navController.getBackStackEntry(Screen.Home.route) }.getOrNull()
+            }
+            val homeViewModel: HomeViewModel = hiltViewModel(homeBackStackEntry ?: backStackEntry)
+            LaunchedEffect(homeViewModel, tab) { homeViewModel.showTab(tab) }
             fun createContinueWatchingRoute(
                 item: ContinueWatchingItem,
                 manualSelection: Boolean = false,
@@ -245,6 +256,7 @@ private fun PlaybackNavHost(
             }
 
             HomeScreen(
+                viewModel = homeViewModel,
                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
                     val heroBackdrop = HeroBackdropState.consumeAndClear()
                     navController.navigate(
@@ -367,7 +379,11 @@ private fun PlaybackNavHost(
                 },
                 onBackPress = {
                     if (returnToHomeOnBack) {
-                        val popped = navController.popBackStack(Screen.Home.route, inclusive = false)
+                        // Back to the tab it was opened from (Home, Movies, TV Shows or Anime).
+                        val tabRoute = navController.currentBackStack.value.lastOrNull { entry ->
+                            entry.destination.route?.let { it in HomeTabRoutes } == true
+                        }?.destination?.route ?: Screen.Home.route
+                        val popped = navController.popBackStack(tabRoute, inclusive = false)
                         if (!popped) {
                             navController.navigate(Screen.Home.route) {
                                 launchSingleTop = true

@@ -5,6 +5,10 @@ import java.net.URLEncoder
 
 sealed class Screen(val route: String) {
     data object Home : Screen("home")
+    // Ray's browse tabs: Home's screen again, showing one kind of title (see HomeTab).
+    data object Movies : Screen("browse_movies")
+    data object TvShows : Screen("browse_shows")
+    data object Anime : Screen("browse_anime")
     data object Detail : Screen("detail/{itemId}/{itemType}?addonBaseUrl={addonBaseUrl}&returnFocusSeason={returnFocusSeason}&returnFocusEpisode={returnFocusEpisode}&returnToHomeOnBack={returnToHomeOnBack}&heroBackdropUrl={heroBackdropUrl}&playOnLoad={playOnLoad}&manualSelection={manualSelection}") {
         private fun encode(value: String): String =
             URLEncoder.encode(value, "UTF-8").replace("+", "%20")
@@ -219,3 +223,11 @@ sealed class Screen(val route: String) {
         }
     }
 }
+
+/** Ray's browse tabs and the Home tab each route shows. */
+internal val HomeTabRoutes = mapOf(
+    Screen.Home.route to com.nuvio.tv.ui.screens.home.HomeTab.Home,
+    Screen.Movies.route to com.nuvio.tv.ui.screens.home.HomeTab.Movies,
+    Screen.TvShows.route to com.nuvio.tv.ui.screens.home.HomeTab.TvShows,
+    Screen.Anime.route to com.nuvio.tv.ui.screens.home.HomeTab.Anime,
+)

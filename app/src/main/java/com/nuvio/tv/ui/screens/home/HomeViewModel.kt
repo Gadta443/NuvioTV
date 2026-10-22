@@ -125,6 +125,22 @@ class HomeViewModel @Inject constructor(
     internal val shuffleHomeRefresh = MutableStateFlow(HomeShuffleRefresh())
     val uiState: StateFlow<HomeUiState> by lazy { createShuffleHomeState() }
 
+    /** Which browse tab (Home, Movies, TV Shows, Anime) [uiState] is shaped for: the one on screen. */
+    internal val homeTab = MutableStateFlow(HomeTab.Home)
+
+    private val tabFocusStates = mutableMapOf<HomeTab, Pair<HomeScreenFocusState, HomeScreenFocusState>>()
+
+    /** Shows [tab]'s rows; each tab keeps its own place (focus and scroll) for when you come back to it. */
+    fun showTab(tab: HomeTab) {
+        val previous = homeTab.value
+        if (previous == tab) return
+        tabFocusStates[previous] = _focusState.value to _gridFocusState.value
+        val (focus, gridFocus) = tabFocusStates[tab] ?: (HomeScreenFocusState() to HomeScreenFocusState())
+        _focusState.value = focus
+        _gridFocusState.value = gridFocus
+        homeTab.value = tab
+    }
+
     fun beginShuffleHomeVisit() {
         shuffleHomeRefresh.update { it.copy(visit = it.visit + 1) }
     }
