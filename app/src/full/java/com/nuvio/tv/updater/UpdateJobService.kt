@@ -47,6 +47,7 @@ class UpdateJobService : JobService() {
     private var jobScope: CoroutineScope? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
+        if (!com.nuvio.tv.BuildConfig.FEATURE_IN_APP_UPDATES_ENABLED) return false // Ray's build: updates come from their Mac
         val entryPoint = EntryPointAccessors.fromApplication(applicationContext, UpdateJobEntryPoint::class.java)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         jobScope = scope

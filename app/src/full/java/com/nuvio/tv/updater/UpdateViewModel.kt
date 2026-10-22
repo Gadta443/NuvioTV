@@ -55,9 +55,11 @@ class UpdateViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val enabled = updatePreferences.updateBannerEnabled.first()
+            // Off in Ray's build: its updates come from their Mac, and the official ones would replace their tabs.
+            val inAppUpdates = BuildConfig.FEATURE_IN_APP_UPDATES_ENABLED
+            val enabled = inAppUpdates && updatePreferences.updateBannerEnabled.first()
             val channel = updatePreferences.getOrInitializeUpdateChannel()
-            val autoInstallEnabled = updatePreferences.autoInstallEnabled.first()
+            val autoInstallEnabled = inAppUpdates && updatePreferences.autoInstallEnabled.first()
             val autoInstallNoticeEnabled = updatePreferences.autoInstallNoticeEnabled.first()
             _uiState.update {
                 it.copy(
@@ -77,6 +79,7 @@ class UpdateViewModel @Inject constructor(
     }
 
     fun checkForUpdates(force: Boolean, showNoUpdateFeedback: Boolean) {
+        if (!BuildConfig.FEATURE_IN_APP_UPDATES_ENABLED) return
         if (!force && !_uiState.value.updateBannerEnabled) return
 
         updateCheckJob?.cancel()
