@@ -62,12 +62,15 @@ class ServerConfigurationStore @Inject constructor(
     private fun officialConfiguration() = ServerConfiguration(
         backendUrl = BuildConfig.SUPABASE_URL.trimEnd('/'),
         publishableKey = BuildConfig.SUPABASE_ANON_KEY,
+        // Ray's build: the built-in server is their self-host, so it's treated as the custom server it is, as the
+        // official app does after "Connect to custom server": email and password sign-in (it has no QR sign-in page,
+        // and no realtime service for watch parties).
         capabilities = ServerCapabilities(
-            emailPasswordAuth = false,
-            tvLogin = true,
-            watchParty = true
+            emailPasswordAuth = true,
+            tvLogin = false,
+            watchParty = false
         ),
-        isCustom = false,
+        isCustom = true,
         fallbackBackendUrl = BuildConfig.SUPABASE_FALLBACK_URL.trim().trimEnd('/').takeIf { it.isNotBlank() },
         tvLoginWebBaseUrl = BuildConfig.TV_LOGIN_WEB_BASE_URL,
         deviceLoginWebBaseUrl = BuildConfig.DEVICE_LOGIN_WEB_BASE_URL,
