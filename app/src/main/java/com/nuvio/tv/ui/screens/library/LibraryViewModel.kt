@@ -697,7 +697,8 @@ class LibraryViewModel @Inject constructor(
                     } else {
                         LibrarySortOption.LocalOptions
                     }
-                    val modeDefault = if (sourceMode.providerId != null && isTrackingAuthenticated) LibrarySortOption.DEFAULT else LibrarySortOption.ADDED_DESC
+                    // Ray's build: A–Z by default, as their Mac's Library is.
+                    val modeDefault = if (sourceMode.providerId != null && isTrackingAuthenticated) LibrarySortOption.DEFAULT else LibrarySortOption.TITLE_ASC
                     val persistedSort = persistedSortKey?.let { key ->
                         LibrarySortOption.entries.find { it.key == key }
                     }

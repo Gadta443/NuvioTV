@@ -1165,9 +1165,14 @@ class WatchProgressRepositoryImpl @Inject constructor(
     override fun activeProviderContinueWatchingCutoffEpochMs(
         daysCap: Int,
         nowEpochMs: Long
-    ): Long? = activeProgressProviderId
-        ?.let(trackingProgressProviders::provider)
-        ?.continueWatchingCutoffEpochMs(daysCap, nowEpochMs)
+    ): Long? {
+        activeProgressProviderId?.let(trackingProgressProviders::provider)
+            ?.let { provider -> return provider.continueWatchingCutoffEpochMs(daysCap, nowEpochMs) }
+        // Ray's build, as on their Mac: Nuvio sync has no provider policy, so it gets the same days window as Trakt,
+        // and a large imported history doesn't turn every title ever started into Continue Watching.
+        if (daysCap == com.nuvio.tv.data.local.TraktSettingsDataStore.CONTINUE_WATCHING_DAYS_CAP_ALL) return null
+        return nowEpochMs - daysCap.toLong() * 24L * 60L * 60L * 1_000L
+    }
 
     override fun shouldUseAsNextUpSeed(progress: WatchProgress, nowEpochMs: Long): Boolean =
         activeProgressProviderId
