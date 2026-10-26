@@ -139,21 +139,6 @@ class HomeViewModel @Inject constructor(
         _focusState.value = focus
         _gridFocusState.value = gridFocus
         homeTab.value = tab
-        loadPendingRowsOf(tab)
-    }
-
-    /**
-     * A browse tab counts only loaded rows, so one whose rows are all still waiting to load (lazy, loaded when seen)
-     * would show "No home catalogs" and never ask for them. Load that tab's waiting rows when it is shown.
-     */
-    internal fun loadPendingRowsOf(tab: HomeTab) {
-        if (tab == HomeTab.Home) return
-        val keys = synchronized(catalogStateLock) {
-            pendingLazyCatalogs.filterValues { (addon, catalog) ->
-                homeTabForCatalog(addon.id, catalog.apiType, listOf(catalog.id, catalog.name, addon.name)) == tab
-            }.keys.toList()
-        }
-        keys.forEach(::requestLazyCatalogLoad)
     }
 
     fun beginShuffleHomeVisit() {
