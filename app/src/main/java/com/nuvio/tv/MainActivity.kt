@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1054,6 +1055,7 @@ open class MainActivity : ComponentActivity() {
                             add(Screen.Movies.route)
                             add(Screen.TvShows.route)
                             add(Screen.Anime.route)
+                            add(Screen.Live.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
                             add(Screen.Settings.route)
@@ -1067,6 +1069,7 @@ open class MainActivity : ComponentActivity() {
                     val strNavMovies = stringResource(R.string.nav_movies)
                     val strNavTvShows = stringResource(R.string.nav_tv_shows)
                     val strNavAnime = stringResource(R.string.nav_anime)
+                    val strNavLive = stringResource(R.string.nav_live)
                     val strNavDiscover = stringResource(R.string.nav_discover)
                     val strNavSearch = stringResource(R.string.nav_search)
                     val strNavLibrary = stringResource(R.string.nav_library)
@@ -1076,6 +1079,7 @@ open class MainActivity : ComponentActivity() {
                         strNavMovies,
                         strNavTvShows,
                         strNavAnime,
+                        strNavLive,
                         strNavDiscover,
                         strNavSearch,
                         strNavLibrary,
@@ -1094,6 +1098,7 @@ open class MainActivity : ComponentActivity() {
                             add(DrawerItem(route = Screen.Movies.route, label = strNavMovies, icon = Icons.Default.Movie))
                             add(DrawerItem(route = Screen.TvShows.route, label = strNavTvShows, icon = Icons.Default.Tv))
                             add(DrawerItem(route = Screen.Anime.route, label = strNavAnime, icon = Icons.Default.AutoAwesome))
+                            add(DrawerItem(route = Screen.Live.route, label = strNavLive, icon = Icons.Default.LiveTv))
                             if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
                                 add(
                                     DrawerItem(

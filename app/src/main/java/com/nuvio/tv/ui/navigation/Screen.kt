@@ -9,6 +9,7 @@ sealed class Screen(val route: String) {
     data object Movies : Screen("browse_movies")
     data object TvShows : Screen("browse_shows")
     data object Anime : Screen("browse_anime")
+    data object Live : Screen("browse_live")
     data object Detail : Screen("detail/{itemId}/{itemType}?addonBaseUrl={addonBaseUrl}&returnFocusSeason={returnFocusSeason}&returnFocusEpisode={returnFocusEpisode}&returnToHomeOnBack={returnToHomeOnBack}&heroBackdropUrl={heroBackdropUrl}&playOnLoad={playOnLoad}&manualSelection={manualSelection}") {
         private fun encode(value: String): String =
             URLEncoder.encode(value, "UTF-8").replace("+", "%20")
@@ -230,4 +231,5 @@ internal val HomeTabRoutes = mapOf(
     Screen.Movies.route to com.nuvio.tv.ui.screens.home.HomeTab.Movies,
     Screen.TvShows.route to com.nuvio.tv.ui.screens.home.HomeTab.TvShows,
     Screen.Anime.route to com.nuvio.tv.ui.screens.home.HomeTab.Anime,
+    Screen.Live.route to com.nuvio.tv.ui.screens.home.HomeTab.Live,
 )
