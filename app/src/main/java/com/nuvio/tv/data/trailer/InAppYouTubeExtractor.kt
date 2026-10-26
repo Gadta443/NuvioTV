@@ -14,7 +14,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withTimeout
+import okhttp3.Cookie
+import okhttp3.CookieJar
 import okhttp3.Headers
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -195,8 +198,11 @@ class InAppYouTubeExtractor internal constructor(
 
     private val gson = Gson()
 
+    // YouTube sometimes sends a watch page through Google's traffic check and back, setting cookies on the way;
+    // without keeping them the client loops until OkHttp gives up ("Too many follow-up requests").
     private val httpClient by lazy {
         OkHttpClient.Builder()
+            .cookieJar(TrailerCookieJar)
             .dns(com.nuvio.tv.core.network.IPv4FirstDns())
             .socketFactory(com.nuvio.tv.core.network.NoDelaySocketFactory)
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -1088,5 +1094,22 @@ private fun Map<*, *>.numberValue(key: String): Double? {
         is Number -> value.toDouble()
         is String -> value.toDoubleOrNull()
         else -> null
+    }
+}
+
+/** Cookies for trailer requests, kept in memory while the app runs (never written to disk). */
+private object TrailerCookieJar : CookieJar {
+    private val cookies = mutableMapOf<String, Cookie>()
+
+    @Synchronized
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        cookies.forEach { cookie -> this.cookies["${cookie.domain}|${cookie.path}|${cookie.name}"] = cookie }
+    }
+
+    @Synchronized
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        val now = System.currentTimeMillis()
+        cookies.values.removeAll { it.expiresAt < now }
+        return cookies.values.filter { it.matches(url) }
     }
 }
