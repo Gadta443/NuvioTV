@@ -13,7 +13,6 @@ enum class HomeTab {
     Movies,
     TvShows,
     Anime,
-    Live,
 }
 
 /** Ray's personal recommendations addon (served by Nuvio Plus): its rows belong on Home, whatever their type. */
@@ -28,18 +27,13 @@ internal const val MovieContinueWatchingDays = 180L
 internal fun movieContinueWatchingCutoffEpochMs(cutoffEpochMs: Long?, nowEpochMs: Long): Long? =
     cutoffEpochMs?.let { minOf(it, nowEpochMs - MovieContinueWatchingDays * 24L * 60L * 60L * 1_000L) }
 
-/** Ray's build: live TV channels have no resume position and never appear in Continue Watching. */
-internal fun isContinueWatchingEligible(contentType: String?): Boolean =
-    !contentType.equals("channel", ignoreCase = true)
-
 private const val BrowseBannerRows = 2
 private const val BannerItemLimit = 10
 
 internal fun homeTabForCatalog(addonId: String, type: String, labels: List<String>): HomeTab {
     if (addonId == PersonalRecommendationsAddonId) return HomeTab.Home
-    val normalizedType = type.trim().lowercase()
-    if (normalizedType == "channel") return HomeTab.Live
     // Anime addons (Kitsu, MAL, AniList, ...) often publish plain movie / series catalogs, so names count too.
+    val normalizedType = type.trim().lowercase()
     val isAnime = normalizedType == "anime" ||
         (labels + addonId).any { label -> AnimeCatalogKeywords.any { label.contains(it, ignoreCase = true) } }
     return when {
@@ -52,7 +46,6 @@ internal fun homeTabForCatalog(addonId: String, type: String, labels: List<Strin
 
 /** Watched items carry no catalog, so anime is recognised by the anime-database ids (kitsu:, mal:, ...) instead. */
 internal fun homeTabForContent(type: String, contentId: String): HomeTab = when {
-    type.equals("channel", ignoreCase = true) -> HomeTab.Live
     type.equals("anime", ignoreCase = true) ||
         AnimeContentIdPrefixes.any { contentId.startsWith(it, ignoreCase = true) } -> HomeTab.Anime
     type.equals("movie", ignoreCase = true) -> HomeTab.Movies
@@ -90,7 +83,6 @@ internal fun HomeUiState.forTab(tab: HomeTab): HomeUiState {
     val banner = when (tab) {
         HomeTab.Home -> this.catalogRows.firstOrNull { it.isBannerCatalog() }?.items.orEmpty()
             .ifEmpty { catalogRows.firstOrNull { it.items.isNotEmpty() }?.items.orEmpty() }
-        HomeTab.Live -> emptyList()
         else -> homeRows.filterIsInstance<HomeRow.Catalog>()
             .map { it.row.items }
             .filter { it.isNotEmpty() }
@@ -100,9 +92,9 @@ internal fun HomeUiState.forTab(tab: HomeTab): HomeUiState {
     return copy(
         homeRows = homeRows,
         catalogRows = catalogRows,
-        heroItems = if (tab == HomeTab.Live) emptyList() else banner.ifEmpty { if (tab == HomeTab.Home) heroItems else emptyList() },
-        continueWatchingItems = if (tab == HomeTab.Live) emptyList() else continueWatchingItems.filter { it.homeTab != HomeTab.Live && (tab == HomeTab.Home || it.homeTab == tab) },
-        upcomingItems = if (tab == HomeTab.Live) emptyList() else upcomingItems.filter { it.homeTab != HomeTab.Live && (tab == HomeTab.Home || it.homeTab == tab) },
+        heroItems = banner.ifEmpty { if (tab == HomeTab.Home) heroItems else emptyList() },
+        continueWatchingItems = continueWatchingItems.filter { tab == HomeTab.Home || it.homeTab == tab },
+        upcomingItems = upcomingItems.filter { tab == HomeTab.Home || it.homeTab == tab },
     )
 }
 

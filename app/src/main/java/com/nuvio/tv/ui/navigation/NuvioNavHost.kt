@@ -379,7 +379,7 @@ private fun PlaybackNavHost(
                 },
                 onBackPress = {
                     if (returnToHomeOnBack) {
-                        // Back to the tab it was opened from (Home, Movies, TV Shows, Anime or Live).
+                        // Back to the tab it was opened from (Home, Movies, TV Shows or Anime).
                         val tabRoute = navController.currentBackStack.value.lastOrNull { entry ->
                             entry.destination.route?.let { it in HomeTabRoutes } == true
                         }?.destination?.route ?: Screen.Home.route

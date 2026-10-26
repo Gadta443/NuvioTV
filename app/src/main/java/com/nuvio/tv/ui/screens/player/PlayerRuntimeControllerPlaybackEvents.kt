@@ -777,8 +777,6 @@ internal fun PlayerRuntimeController.saveWatchProgressInternal(position: Long, d
         saveCloudLibraryProgress(position, duration, completed = false)
         return
     }
-    // Live TV channels have no resume position or watch progress.
-    if (LivePlaybackUiPolicy.isLiveContentType(contentType)) return
     val parentContentId = contentId?.takeIf { it.isNotEmpty() } ?: return
     val parentContentType = contentType?.takeIf { it.isNotEmpty() } ?: return
 

@@ -343,7 +343,6 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 val recentItems = items
                     .asSequence()
                     .filter { progress ->
-                        if (!isContinueWatchingEligible(progress.contentType)) return@filter false
                         val cutoff = if (progress.contentType.equals("movie", ignoreCase = true)) movieCutoffMs else cutoffMs
                         cutoff == null || progress.lastWatched >= cutoff
                     }
@@ -353,10 +352,7 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
 
                 val recentNextUpSeeds = nextUpSeeds
                     .asSequence()
-                    .filter { progress ->
-                        if (!isContinueWatchingEligible(progress.contentType)) return@filter false
-                        cutoffMs == null || progress.lastWatched >= cutoffMs
-                    }
+                    .filter { progress -> cutoffMs == null || progress.lastWatched >= cutoffMs }
                     .sortedByDescending { it.lastWatched }
                     .take(CW_MAX_RECENT_PROGRESS_ITEMS)
                     .toList()
