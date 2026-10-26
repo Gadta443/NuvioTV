@@ -11,6 +11,15 @@ import org.junit.Test
 class HomeTabTest {
 
     @Test
+    fun `half-watched movies get a 180-day window, never shorter than the shows' window`() {
+        val day = 24L * 60L * 60L * 1_000L
+        val now = 400L * day
+        assertEquals(now - 180L * day, movieContinueWatchingCutoffEpochMs(now - 60L * day, now))
+        assertEquals(now - 365L * day, movieContinueWatchingCutoffEpochMs(now - 365L * day, now))
+        assertEquals(null, movieContinueWatchingCutoffEpochMs(null, now))
+    }
+
+    @Test
     fun `catalogs go to the tab of their type, anime by type or name, For You always on Home`() {
         assertEquals(HomeTab.Movies, homeTabForCatalog("com.nuvio.tmdb.catalogs", "movie", listOf("trending-movies")))
         assertEquals(HomeTab.TvShows, homeTabForCatalog("com.nuvio.tmdb.catalogs", "series", listOf("popular-series")))

@@ -339,9 +339,13 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                     daysCap = daysCap,
                     nowEpochMs = System.currentTimeMillis()
                 )
+                val movieCutoffMs = movieContinueWatchingCutoffEpochMs(cutoffMs, System.currentTimeMillis())
                 val recentItems = items
                     .asSequence()
-                    .filter { progress -> cutoffMs == null || progress.lastWatched >= cutoffMs }
+                    .filter { progress ->
+                        val cutoff = if (progress.contentType.equals("movie", ignoreCase = true)) movieCutoffMs else cutoffMs
+                        cutoff == null || progress.lastWatched >= cutoff
+                    }
                     .sortedByDescending { it.lastWatched }
                     .take(CW_MAX_RECENT_PROGRESS_ITEMS)
                     .toList()

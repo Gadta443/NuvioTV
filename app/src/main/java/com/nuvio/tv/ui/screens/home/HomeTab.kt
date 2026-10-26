@@ -21,6 +21,12 @@ internal const val PersonalRecommendationsAddonId = "community.nuvioplus.foryou"
 /** Its Top Picks fill Home's banner, whether or not their own row is switched on (see [withBannerCatalog]). */
 internal const val PersonalBannerCatalogKey = "${PersonalRecommendationsAddonId}_movie_foryou-top"
 
+/** Ray's build: the days window is there to stop imported shows piling up, so half-watched movies stay longer. */
+internal const val MovieContinueWatchingDays = 180L
+
+internal fun movieContinueWatchingCutoffEpochMs(cutoffEpochMs: Long?, nowEpochMs: Long): Long? =
+    cutoffEpochMs?.let { minOf(it, nowEpochMs - MovieContinueWatchingDays * 24L * 60L * 60L * 1_000L) }
+
 private const val BrowseBannerRows = 2
 private const val BannerItemLimit = 10
 
