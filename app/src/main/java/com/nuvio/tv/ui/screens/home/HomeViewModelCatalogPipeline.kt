@@ -330,6 +330,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
                 pendingLazyCatalogs[key] = addon to catalog
             }
         }
+        loadPendingRowsOf(homeTab.value)
 
         Log.d(HomeViewModel.TAG,
             "Lazy loading: eager=${eagerHomeCatalogs.size} lazy=${lazyHomeCatalogs.size}"
