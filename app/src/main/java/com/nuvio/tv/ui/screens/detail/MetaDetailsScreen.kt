@@ -87,6 +87,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.nuvio.tv.R
+import com.nuvio.tv.data.recap.isRecapVideo
 import com.nuvio.tv.ui.components.posteroptions.PosterListPickerDialog
 import com.nuvio.tv.ui.util.dpadVerticalFastScroll
 import androidx.lifecycle.Lifecycle
@@ -168,6 +169,7 @@ private enum class PeopleSectionTab {
     RATINGS,
     MORE_LIKE_THIS,
     TRAILER,
+    RECAP,
     COLLECTION
 }
 
@@ -1360,6 +1362,8 @@ private fun MetaDetailsContent(
     val castTabFocusRequester = remember { FocusRequester() }
     val moreLikeTabFocusRequester = remember { FocusRequester() }
     val trailerTabFocusRequester = remember { FocusRequester() }
+    val recapTabFocusRequester = remember { FocusRequester() }
+    val recapSectionFocusRequester = remember { FocusRequester() }
     val collectionTabFocusRequester = remember { FocusRequester() }
     val ratingsTabFocusRequester = remember { FocusRequester() }
     val ratingsContentFocusRequester = remember { FocusRequester() }
@@ -1869,7 +1873,7 @@ private fun MetaDetailsContent(
     }
     val hasCastSection = directorWriterMembers.isNotEmpty() || normalCastMembers.isNotEmpty()
     val hasMoreLikeThisSection = moreLikeThis.isNotEmpty()
-    val hasTrailerSection = remember(meta.trailers) { meta.trailers.any { !it.ytId.isNullOrBlank() } }
+    val hasTrailerSection = remember(meta.trailers) { meta.trailers.any { !it.ytId.isNullOrBlank() && !it.isRecapVideo() } }
     val showEpisodeImdbRatings = detailImdbRatingsVisibility.showEpisodeRatings
     val visibleEpisodeImdbRatings = remember(
         episodeImdbRatings,
@@ -1887,6 +1891,8 @@ private fun MetaDetailsContent(
         .showStandardDetailRatings(isMdbListRatingsActive)
     val visibleMdbListRatings = mdbListRatings.takeIf { isMdbListRatingsActive }
     val hasRatingsSection = isTvShow && showEpisodeImdbRatings
+    // Recap tab (story so far + recap videos) on shows with numbered seasons.
+    val hasRecapSection = isTvShow && meta.videos.any { (it.season ?: 0) >= 1 }
     val strTabCast = stringResource(R.string.detail_tab_cast)
     val strTabRatings = stringResource(R.string.detail_tab_ratings)
     val strTabMoreLikeThis = stringResource(R.string.detail_tab_more_like_this)
@@ -1909,7 +1915,8 @@ private fun MetaDetailsContent(
         moreLikeTabFocusRequester,
         trailerTabFocusRequester,
         collectionTabFocusRequester,
-        collectionName
+        collectionName,
+        hasRecapSection
     ) {
         buildList {
             if (hasCastSection) {
@@ -1945,6 +1952,15 @@ private fun MetaDetailsContent(
                         tab = PeopleSectionTab.TRAILER,
                         label = strTabTrailer,
                         focusRequester = trailerTabFocusRequester
+                    )
+                )
+            }
+            if (hasRecapSection) {
+                add(
+                    PeopleTabItem(
+                        tab = PeopleSectionTab.RECAP,
+                        label = "Recap",
+                        focusRequester = recapTabFocusRequester
                     )
                 )
             }
@@ -2034,6 +2050,7 @@ private fun MetaDetailsContent(
             PeopleSectionTab.CAST -> castSectionFocusRequester
             PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
             PeopleSectionTab.TRAILER -> trailerSectionFocusRequester
+            PeopleSectionTab.RECAP -> recapSectionFocusRequester
             PeopleSectionTab.COLLECTION -> collectionSectionFocusRequester
             PeopleSectionTab.RATINGS -> ratingsGridFocusRequester
         }
@@ -2424,6 +2441,7 @@ private fun MetaDetailsContent(
                                     PeopleSectionTab.CAST -> castSectionFocusRequester
                                     PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
                                     PeopleSectionTab.TRAILER -> trailerSectionFocusRequester
+                                    PeopleSectionTab.RECAP -> recapSectionFocusRequester
                                     PeopleSectionTab.COLLECTION -> collectionSectionFocusRequester
                                     PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
                                 }
@@ -2764,7 +2782,7 @@ private fun MetaDetailsContent(
 
                             PeopleSectionTab.TRAILER -> {
                                 TrailerSection(
-                                    trailers = meta.trailers,
+                                    trailers = meta.trailers.filterNot { it.isRecapVideo() },
                                     listState = trailerListState,
                                     posterCardCornerRadius = posterCardCornerRadiusDp.dp,
                                     upFocusRequester = if (hasVisiblePeopleTabs) trailerTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
@@ -2786,6 +2804,17 @@ private fun MetaDetailsContent(
                                 )
                             }
                             
+                            PeopleSectionTab.RECAP -> {
+                                RecapSection(
+                                    meta = meta,
+                                    nextSeason = nextToWatch?.nextSeason,
+                                    nextEpisode = nextToWatch?.nextEpisode,
+                                    upFocusRequester = if (hasVisiblePeopleTabs) recapTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                    sectionFocusRequester = recapSectionFocusRequester,
+                                    onVideoClick = { trailer -> onSharedTrailerSelected(trailer) }
+                                )
+                            }
+
                             PeopleSectionTab.COLLECTION -> {
                                 CollectionSection(
                                     items = collection,
@@ -2853,6 +2882,7 @@ private fun MetaDetailsContent(
                                 PeopleSectionTab.CAST -> castSectionFocusRequester
                                 PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
                                 PeopleSectionTab.TRAILER -> trailerSectionFocusRequester
+                                PeopleSectionTab.RECAP -> recapSectionFocusRequester
                                 PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
                                 else -> seasonDownFocusRequester ?: heroPlayFocusRequester
                             }
