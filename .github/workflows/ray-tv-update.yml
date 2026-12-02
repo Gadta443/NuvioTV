@@ -165,7 +165,6 @@ jobs:
           ref: ${{ needs.merge.outputs.sha }}
           fetch-depth: 1
           lfs: false
-          persist-credentials: false
 
       - name: Set up Java
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
