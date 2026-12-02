@@ -203,6 +203,14 @@ jobs:
           printf '%s' "$NUVIO_TV_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
+      - name: Fetch the Usenet sidecar prebuilts (as upstream's release build does)
+        run: |
+          set -euo pipefail
+          if [[ -f native/usenet/scripts/fetch_prebuilts.py ]]; then
+            python3 native/usenet/scripts/fetch_prebuilts.py
+            python3 native/usenet/scripts/check_prebuilts.py
+          fi
+
       - name: Build and test
         env:
           NUVIO_RELEASE_KEY_ALIAS: ${{ secrets.NUVIO_RELEASE_KEY_ALIAS }}
