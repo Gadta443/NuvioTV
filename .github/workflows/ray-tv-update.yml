@@ -230,7 +230,7 @@ jobs:
           if ! out=$(JAVA_HOME="$signer_java" PATH="$signer_java/bin:$PATH" "$(dirname "$aapt2")/apksigner" verify --print-certs "$apk" 2>&1); then
             echo "$out" | tail -5; exit 1
           fi
-          grep -E "Signer #1 certificate SHA-256 digest" <<< "$out"
+          grep -E "certificate SHA-256 digest" <<< "$out" || head -5 <<< "$out"
           mkdir -p "$RUNNER_TEMP/out"
           cp "$apk" "$RUNNER_TEMP/out/nuvio-tv-$VERSION-$ABI.apk"
 
