@@ -1,0 +1,285 @@
+# This fork's TV update pipeline: merge each official release into `ray-tv`, build the full release APK for
+# armeabi-v7a, sign it with the fork's upload key, and publish it to the fork's own update feed (over a restricted
+# ssh deploy key that can only run the feed's receive script). Every host, path, token and key comes from the
+# `release` environment's secrets. No build output is uploaded to GitHub.
+name: Ray TV update
+
+on:
+  schedule:
+    - cron: "47 */6 * * *"
+  push:
+    branches: [ray-tv]
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Build and publish even if this commit's version is already published
+        type: boolean
+        default: false
+
+concurrency:
+  group: ray-tv-update
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM: NuvioMedia/NuvioTV
+  GIT_LFS_SKIP_SMUDGE: "1"
+  ABI: armeabi-v7a
+
+jobs:
+  merge:
+    name: Merge official release
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      issues: write
+      actions: write
+    outputs:
+      sha: ${{ steps.version.outputs.sha }}
+      count: ${{ steps.version.outputs.count }}
+      version: ${{ steps.version.outputs.version }}
+      title: ${{ steps.version.outputs.title }}
+      build: ${{ steps.decide.outputs.build }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - name: Check out ray-tv (full history, for the commit count)
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ray-tv
+          fetch-depth: 0
+          lfs: false
+          token: ${{ secrets.MERGE_TOKEN }}
+
+      - name: Deploy ssh
+        run: |
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          printf '#!/bin/bash\nexec ssh -i "%s" -o IdentitiesOnly=yes -o UserKnownHostsFile="%s" -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=30 "ubuntu@%s" "$@"\n' \
+            "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/known_hosts" "$DEPLOY_HOST" > "$RUNNER_TEMP/deploy"
+          chmod 700 "$RUNNER_TEMP/deploy"
+          echo "DEPLOY=$RUNNER_TEMP/deploy" >> "$GITHUB_ENV"
+
+      - name: Merge the latest official release (betas included)
+        run: |
+          set -euo pipefail
+          git config user.name "Gadta443"
+          git config user.email "188563135+Gadta443@users.noreply.github.com"
+          latest=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$UPSTREAM/releases?per_page=10" |
+            jq -r '[.[] | select(.draft | not)][0].tag_name')
+          [[ "$latest" =~ ^[0-9A-Za-z._-]+$ ]] || { echo "Unexpected tag name"; exit 1; }
+          git fetch -q --no-tags "https://github.com/$UPSTREAM.git" "refs/tags/${latest}:refs/tags/${latest}"
+          title="Official $latest clashes"
+          open_issue=$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+          if git merge-base --is-ancestor "refs/tags/${latest}" HEAD; then
+            echo "Already includes $latest"
+            if [[ -n "$open_issue" ]]; then gh issue close "$open_issue" --comment "Merged; closing."; fi
+          elif git merge --no-edit -m "Merge official release $latest" "refs/tags/${latest}"; then
+            git push origin HEAD:ray-tv
+            echo "Merged and pushed $latest"
+          else
+            files=$(git diff --name-only --diff-filter=U | head -50)
+            git merge --abort
+            if [[ -z "$open_issue" ]]; then
+              body=$(printf 'Merging official release `%s` into `ray-tv` clashes in:\n\n```\n%s\n```\n\nResolve locally: fetch the upstream tag `%s`, merge, push to `ray-tv`. The workflow builds and publishes on push.\n' "$latest" "$files" "$latest")
+              gh issue create --title "$title" --body "$body"
+              printf 'Official TV %s clashes with your changes. Ask Claude: update Nuvio TV' "$latest" | "$DEPLOY" notify clash || true
+            fi
+            echo "::warning::$title"
+          fi
+
+      - name: Disable workflows that came from upstream
+        run: |
+          set -euo pipefail
+          gh workflow list --all --json id,path,state --jq '.[] | select(.state == "active") | "\(.id) \(.path)"' |
+            while read -r id path; do
+              case "$path" in
+                .github/workflows/ray-tv-update.yml|.github/workflows/gitleaks.yml) ;;
+                *) gh workflow disable "$id" && echo "disabled $path" ;;
+              esac
+            done
+          if [[ "${{ github.event_name }}" == "schedule" ]]; then
+            gh api -X PUT "repos/$GH_REPO/actions/workflows/ray-tv-update.yml/enable" || true
+          fi
+
+      - name: Version
+        id: version
+        run: |
+          set -euo pipefail
+          count=$(git rev-list --count HEAD)
+          base=$(sed -n 's/^ *versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          sep=-; [[ "$base" == *-* ]] && sep=.
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "version=${base}${sep}ray.${count}" >> "$GITHUB_OUTPUT"
+          title=$(git log -1 --format=%s | tr -cd '[:print:]' | cut -c1-200)
+          { echo "title<<RAY_EOF"; echo "$title"; echo "RAY_EOF"; } >> "$GITHUB_OUTPUT"
+          echo "Version ${base}${sep}ray.${count}"
+
+      - name: Decide whether to build
+        id: decide
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REBUILD: ${{ inputs.rebuild }}
+        run: |
+          set -euo pipefail
+          published=$("$DEPLOY" status)
+          echo "Published: $published"
+          build=true
+          if [[ "$published" == "$VERSION" && "$REBUILD" != "true" ]]; then
+            build=false
+          elif [[ "${{ github.event_name }}" == "schedule" ]] &&
+               gh issue list --state open --search "\"Build failed for $VERSION\" in:title" --json title --jq '.[].title' | grep -qxF "Build failed for $VERSION"; then
+            echo "This version already failed; a push or a rebuild dispatch retries it."
+            build=false
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+      - name: Clean up
+        if: always()
+        run: rm -f "$RUNNER_TEMP/deploy_key"
+
+  build:
+    name: Build, sign and publish the TV APK
+    needs: merge
+    if: needs.merge.outputs.build == 'true'
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ needs.merge.outputs.version }}
+      COUNT: ${{ needs.merge.outputs.count }}
+      TITLE: ${{ needs.merge.outputs.title }}
+    steps:
+      - name: Check out the merged commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.merge.outputs.sha }}
+          fetch-depth: 1
+          lfs: false
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Write local.properties and the upload keystore
+        env:
+          NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
+          NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+          NUVIO_SUPABASE_FALLBACK_URL: ${{ secrets.NUVIO_SUPABASE_FALLBACK_URL }}
+          AVATAR_PUBLIC_BASE_URL: ${{ secrets.AVATAR_PUBLIC_BASE_URL }}
+          TV_LOGIN_WEB_BASE_URL: ${{ secrets.TV_LOGIN_WEB_BASE_URL }}
+          DEVICE_LOGIN_WEB_BASE_URL: ${{ secrets.DEVICE_LOGIN_WEB_BASE_URL }}
+          INTRODB_API_URL: ${{ secrets.INTRODB_API_URL }}
+          NUVIO_UPDATE_FEED_URL: ${{ secrets.NUVIO_UPDATE_FEED_URL }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          NUVIO_TV_KEYSTORE_B64: ${{ secrets.NUVIO_TV_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          token=$(printf '%s' "$NUVIO_UPDATE_FEED_URL" | sed -E 's#.*/updates/([^/]+)/.*#\1#')
+          echo "::add-mask::$token"
+          echo "FEED_TOKEN=$token" >> "$GITHUB_ENV"
+          for k in NUVIO_SUPABASE_URL NUVIO_SUPABASE_ANON_KEY NUVIO_UPDATE_FEED_URL; do
+            [[ -n "${!k}" ]] || { echo "Missing secret $k"; exit 1; }
+          done
+          for k in NUVIO_SUPABASE_URL NUVIO_SUPABASE_ANON_KEY NUVIO_SUPABASE_FALLBACK_URL AVATAR_PUBLIC_BASE_URL \
+                   TV_LOGIN_WEB_BASE_URL DEVICE_LOGIN_WEB_BASE_URL INTRODB_API_URL NUVIO_UPDATE_FEED_URL TMDB_API_KEY; do
+            [[ -n "${!k}" ]] && printf '%s=%s\n' "$k" "${!k}" >> local.properties
+          done
+          printf '%s' "$NUVIO_TV_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build and test
+        env:
+          NUVIO_RELEASE_KEY_ALIAS: ${{ secrets.NUVIO_RELEASE_KEY_ALIAS }}
+          NUVIO_RELEASE_KEY_PASSWORD: ${{ secrets.NUVIO_RELEASE_KEY_PASSWORD }}
+          NUVIO_RELEASE_STORE_PASSWORD: ${{ secrets.NUVIO_RELEASE_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon -q -PrayBuild="$COUNT" :app:assembleFullRelease \
+            :app:testFullReleaseUnitTest --tests '*HomeTabTest*' --tests '*HomeEpisodeShuffleTest*' 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+          if grep -qF "$FEED_TOKEN" "$RUNNER_TEMP/gradle.log"; then echo "The feed path showed up in the build log"; exit 1; fi
+
+      - name: Check the APK
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/full/release/app-full-$ABI-release.apk"
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          badging=$("$aapt2" dump badging "$apk" | head -1)
+          name=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$badging")
+          code=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")
+          echo "APK versionName=$name versionCode=$code"
+          [[ "$name" == "$VERSION" ]] || { echo "versionName $name != expected $VERSION"; exit 1; }
+          [[ "$code" == "$((2000000 + COUNT))" ]] || { echo "versionCode $code != $((2000000 + COUNT))"; exit 1; }
+          "$(dirname "$aapt2")/apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate (SHA-256 digest|DN)"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$apk" "$RUNNER_TEMP/out/nuvio-tv-$VERSION-$ABI.apk"
+
+      - name: Publish
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          deploy() { ssh -i "$RUNNER_TEMP/deploy_key" -o IdentitiesOnly=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=30 "ubuntu@$DEPLOY_HOST" "$@"; }
+          f="nuvio-tv-$VERSION-$ABI.apk"
+          deploy stage "$VERSION" "$f" < "$RUNNER_TEMP/out/$f"
+          printf '%s' "$TITLE" | deploy commit "$VERSION"
+          printf 'Nuvio TV %s is ready: %s. Your TV installs it by itself.' "$VERSION" "$TITLE" | deploy notify ready || true
+
+      - name: Clean up
+        if: always()
+        run: rm -rf local.properties "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/out" app/build/outputs
+
+  report:
+    name: Report a failure
+    needs: [merge, build]
+    if: failure()
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.merge.outputs.version }}
+      SHA: ${{ needs.merge.outputs.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - name: Open or update the issue, notify
+        run: |
+          set -uo pipefail
+          title="Build failed for ${VERSION:-unknown version}"
+          body=$(printf 'Commit `%s`, run %s\n\nNothing was published; the TV keeps its current version. The next scheduled run skips this version; a push or a `rebuild` dispatch retries it.\n' "$SHA" "$RUN_URL")
+          n=$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [[ -n "$n" ]]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          printf 'Nuvio TV %s did not build. The TV is unchanged. Ask Claude: update Nuvio TV' "${VERSION:-}" |
+            ssh -i "$RUNNER_TEMP/deploy_key" -o IdentitiesOnly=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+              -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=30 "ubuntu@$DEPLOY_HOST" notify failed || true
+          rm -f "$RUNNER_TEMP/deploy_key"

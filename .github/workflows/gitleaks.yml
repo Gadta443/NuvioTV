@@ -1,0 +1,30 @@
+# Secret scan of this fork's whole history on every push. Known findings that are already public upstream (official
+# anon keys and README examples) are listed, redacted, in .github/ray/gitleaks-baseline.json.
+name: Gitleaks
+
+on:
+  push:
+    branches: [ray-tv]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+      - name: Scan with gitleaks 8.30.1 (checksum pinned)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSLo gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gl.tgz" | sha256sum -c -
+          tar -xzf gl.tgz gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --no-banner \
+            --baseline-path "$GITHUB_WORKSPACE/.github/ray/gitleaks-baseline.json" "$GITHUB_WORKSPACE"
