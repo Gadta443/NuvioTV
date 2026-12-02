@@ -225,7 +225,12 @@ jobs:
           echo "APK versionName=$name versionCode=$code"
           [[ "$name" == "$VERSION" ]] || { echo "versionName $name != expected $VERSION"; exit 1; }
           [[ "$code" == "$((2000000 + COUNT))" ]] || { echo "versionCode $code != $((2000000 + COUNT))"; exit 1; }
-          "$(dirname "$aapt2")/apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate (SHA-256 digest|DN)"
+          # apksigner from recent build-tools needs a newer Java than the build's 17; the runner ships 21.
+          signer_java="${JAVA_HOME_21_X64:-$JAVA_HOME}"
+          if ! out=$(JAVA_HOME="$signer_java" PATH="$signer_java/bin:$PATH" "$(dirname "$aapt2")/apksigner" verify --print-certs "$apk" 2>&1); then
+            echo "$out" | tail -5; exit 1
+          fi
+          grep -E "Signer #1 certificate SHA-256 digest" <<< "$out"
           mkdir -p "$RUNNER_TEMP/out"
           cp "$apk" "$RUNNER_TEMP/out/nuvio-tv-$VERSION-$ABI.apk"
 
