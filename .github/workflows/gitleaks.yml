@@ -25,5 +25,6 @@ jobs:
           curl -fsSLo gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gl.tgz" | sha256sum -c -
           tar -xzf gl.tgz gitleaks
-          "$RUNNER_TEMP/gitleaks" git --redact=100 --no-banner \
+          # Only the history of the pushed commit: the fork's stale upstream branches (Dev/dev) are not ours.
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --no-banner --log-opts="HEAD" \
             --baseline-path "$GITHUB_WORKSPACE/.github/ray/gitleaks-baseline.json" "$GITHUB_WORKSPACE"
