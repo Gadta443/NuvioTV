@@ -1084,6 +1084,9 @@ internal fun PlayerRuntimeController.initializePlayer(
             } else {
                 buildDefaultPlayer()
             }
+            // Hold a high-performance Wi-Fi lock while playing so cheap TV chips (e.g. AIC8800)
+            // don't drop into power save mid-stream. Media3 releases it when playback stops.
+            _exoPlayer?.setWakeMode(C.WAKE_MODE_NETWORK)
             _loadControl = loadControl
             activePlayerUsesLibass = useLibass
             libassPipelineSwitchInFlight = false
