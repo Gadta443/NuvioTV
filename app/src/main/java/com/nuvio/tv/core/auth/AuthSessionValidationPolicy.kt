@@ -23,8 +23,14 @@ private val INVALID_REMOTE_SESSION_MARKERS = listOf(
 internal fun Throwable.isJwtExpiredAuthError(): Boolean {
     var current: Throwable? = this
     while (current != null) {
-        if (current.message?.contains("jwt expired", ignoreCase = true) == true) return true
+        if (current.message.isJwtExpiredMessage()) return true
         current = current.cause
     }
     return false
 }
+
+// Self-hosted GoTrue words an expired access token as
+// "invalid JWT: ... token has invalid claims: token is expired" (403 bad_jwt).
+// It must count as expired (refresh) before the "invalid jwt" marker signs the user out.
+internal fun String?.isJwtExpiredMessage(): Boolean =
+    this != null && (contains("jwt expired", ignoreCase = true) || contains("token is expired", ignoreCase = true))

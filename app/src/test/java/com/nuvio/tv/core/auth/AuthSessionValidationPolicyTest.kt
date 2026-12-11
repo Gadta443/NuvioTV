@@ -27,4 +27,15 @@ class AuthSessionValidationPolicyTest {
         assertFalse(isInvalidRemoteSessionResponse(503, "Service unavailable"))
         assertFalse(isInvalidRemoteSessionResponse(null, "Unable to resolve host"))
     }
+
+    @Test
+    fun `self-hosted expired token counts as expired, not invalid`() {
+        val selfHosted = RuntimeException(
+            "bad_jwt",
+            RuntimeException("invalid JWT: unable to parse or verify signature, token has invalid claims: token is expired")
+        )
+        assertTrue(selfHosted.isJwtExpiredAuthError())
+        assertTrue(RuntimeException("JWT expired").isJwtExpiredAuthError())
+        assertFalse(RuntimeException("invalid JWT: signature is invalid").isJwtExpiredAuthError())
+    }
 }
